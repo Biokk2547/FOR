@@ -1,0 +1,11 @@
+[package]
+name = "rustopsy-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rustopsy-io = { path = "../rustopsy-io" }
+rayon.workspace = true
+eframe.workspace = true
+rustopsy-canary = { path = "../rustopsy-canary" }

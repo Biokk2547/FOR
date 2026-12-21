@@ -1,0 +1,23 @@
+[package]
+name = "rustopsy-canary"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Real-time ransomware tripwire using invisible decoy files, Shannon entropy analysis, and zero-trust process termination."
+
+[dependencies]
+notify = "7"
+sysinfo = "0.33"
+thiserror.workspace = true
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+tracing = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_RestartManager",
+] }
+
+[dev-dependencies]
+tempfile = "3"
