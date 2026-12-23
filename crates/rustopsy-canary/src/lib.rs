@@ -4,8 +4,10 @@
 //! analyzes Shannon entropy and magic-byte integrity, and terminates untrusted
 //! processes attempting to encrypt user data.
 
+pub mod behavior;
 pub mod decoy;
 pub mod defense;
+pub mod network;
 pub mod watcher;
 
 use std::path::PathBuf;

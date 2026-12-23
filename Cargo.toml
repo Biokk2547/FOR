@@ -12,3 +12,12 @@ memmap2 = "0.9"
 rayon = "1.10"
 thiserror = "2"
 eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+
+# Hashing multi-GB evidence in an unoptimized debug build is very slow;
+# optimize just the hash crates even in dev builds.
+[profile.dev.package.md-5]
+opt-level = 3
+[profile.dev.package.sha1]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3

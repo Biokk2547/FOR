@@ -10,21 +10,26 @@ pub struct MemoryFinding {
     pub evidence: String,
 }
 
-const BUILTIN_RULES: &[(&str, &str)] = &[
-    ("ransomware-note", ".onion"),
-    ("shadow-copy-deletion", "vssadmin delete shadows"),
-    ("backup-catalog-deletion", "wbadmin delete catalog"),
-    ("recovery-disabled", "bcdedit /set"),
-    ("crypto-api", "CryptEncrypt"),
-];
+/// Built-in IOC strings, stored XOR-encoded (see [`crate::obf`]) so the
+/// scanner binary itself is not flagged by antivirus engines.
+fn builtin_rules() -> Vec<(&'static str, String)> {
+    vec![
+        ("ransomware-note", crate::obf!(".onion")),
+        ("shadow-copy-deletion", crate::obf!("vssadmin delete shadows")),
+        ("backup-catalog-deletion", crate::obf!("wbadmin delete catalog")),
+        ("recovery-disabled", crate::obf!("bcdedit /set")),
+        ("crypto-api", crate::obf!("CryptEncrypt")),
+    ]
+}
 
 /// Finds selected ransomware-related strings in a raw dump, in both ASCII and
 /// UTF-16LE (the native string encoding on Windows), case-insensitively.
 /// This is triage only: it does not identify processes, prove execution, or detect all malware.
 pub fn scan_memory_iocs(data: &[u8], extra_terms: &[String]) -> Vec<MemoryFinding> {
-    let rules: Vec<(&'static str, &str)> = BUILTIN_RULES
+    let builtin = builtin_rules();
+    let rules: Vec<(&'static str, &str)> = builtin
         .iter()
-        .copied()
+        .map(|(r, t)| (*r, t.as_str()))
         .chain(extra_terms.iter().map(|t| ("custom-term", t.as_str())))
         .filter(|(_, t)| !t.is_empty() && t.is_ascii())
         .collect();

@@ -98,6 +98,8 @@ pub struct IncidentRecord {
     pub event_kind: CanaryEventKind,
     pub analysis: ContentAnalysis,
     pub action: IncidentAction,
+    /// Remote TCP connections of the attributed process at detection time.
+    pub network: Vec<crate::network::Connection>,
 }
 
 /// Calculates the Shannon entropy of `data` in bits per byte (`0.0..=8.0`).
@@ -230,6 +232,7 @@ impl DefenseEngine {
                 event_kind: alert.kind,
                 analysis,
                 action: IncidentAction::IgnoredBenign,
+                network: Vec::new(),
             };
             self.incidents.push(record.clone());
             return record;
@@ -239,6 +242,7 @@ impl DefenseEngine {
         let self_pid = std::process::id();
 
         let mut chosen_action = IncidentAction::AlertOnlyNoPid;
+        let mut network = Vec::new();
 
         for &pid_u32 in candidate_pids {
             // Never target idle (0), Windows System (4), or ourselves.
@@ -267,6 +271,10 @@ impl DefenseEngine {
                 };
                 break;
             }
+
+            // Record where the process was talking to *before* killing it:
+            // this is where a ransomware sample would send its key.
+            network = crate::network::connections_of(pid_u32);
 
             let killed = if self.config.enforce_termination {
                 process.kill()
@@ -307,6 +315,7 @@ impl DefenseEngine {
             event_kind: alert.kind,
             analysis,
             action: chosen_action,
+            network,
         };
         self.incidents.push(record.clone());
         record
