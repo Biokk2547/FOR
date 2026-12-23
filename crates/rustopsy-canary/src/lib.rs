@@ -207,7 +207,9 @@ mod tests {
     use std::time::Duration;
     use tempfile::tempdir;
 
-    use decoy::{is_hidden_system, CanaryFileType};
+    use decoy::CanaryFileType;
+    #[cfg(windows)]
+    use decoy::is_hidden_system;
     use defense::{
         analyze_canary_alert, shannon_entropy, IncidentAction, ThreatReason,
         DEFAULT_ENTROPY_THRESHOLD,

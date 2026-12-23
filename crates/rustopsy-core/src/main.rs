@@ -580,17 +580,50 @@ fn install_thai_font(ctx: &egui::Context) {
     const CANDIDATES: &[&str] = &[
         "C:/Windows/Fonts/LeelawUI.ttf",
         "C:/Windows/Fonts/tahoma.ttf",
-        "/usr/share/fonts/truetype/tlwg/Garuda.ttf",
+        // Debian / Ubuntu
         "/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf",
+        "/usr/share/fonts/truetype/tlwg/Loma.ttf",
+        "/usr/share/fonts/truetype/tlwg/Garuda.ttf",
+        // Fedora
+        "/usr/share/fonts/google-noto/NotoSansThai-Regular.ttf",
+        "/usr/share/fonts/google-noto-vf/NotoSansThai[wght].ttf",
+        // Arch
+        "/usr/share/fonts/noto/NotoSansThai-Regular.ttf",
+        "/usr/share/fonts/TTF/Loma.ttf",
+        // macOS
         "/System/Library/Fonts/Supplemental/Ayuthaya.ttf",
     ];
-    let Some(bytes) = CANDIDATES.iter().find_map(|p| fs::read(p).ok()) else { return };
+    let bytes = CANDIDATES.iter().find_map(|p| fs::read(p).ok()).or_else(find_thai_font_unix);
+    let Some(bytes) = bytes else {
+        eprintln!("rustopsy: no Thai font found — install fonts-noto-core / fonts-thai-tlwg (Debian/Ubuntu) or google-noto-sans-thai-fonts (Fedora)");
+        return;
+    };
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.insert("thai".into(), Arc::new(egui::FontData::from_owned(bytes)));
     for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
         fonts.families.entry(family).or_default().push("thai".into());
     }
     ctx.set_fonts(fonts);
+}
+
+/// Fallback for distros with other layouts: look for a Thai TTF/OTF under the system font dirs.
+fn find_thai_font_unix() -> Option<Vec<u8>> {
+    let mut stack: Vec<(std::path::PathBuf, usize)> = ["/usr/share/fonts", "/usr/local/share/fonts"].iter().map(|d| (d.into(), 0)).collect();
+    if let Some(home) = std::env::var_os("HOME") { stack.push((std::path::Path::new(&home).join(".local/share/fonts"), 0)); }
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() { if depth < 4 { stack.push((p, depth + 1)); } continue; }
+            let name = p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+            let is_font = name.ends_with(".ttf") || name.ends_with(".otf");
+            let thai = name.contains("thai") || ["loma", "garuda", "kinnari", "norasi", "sawasdee", "umpush"].iter().any(|n| name.starts_with(n));
+            if is_font && thai && !name.contains("bold") && !name.contains("oblique") {
+                if let Ok(b) = fs::read(&p) { return Some(b); }
+            }
+        }
+    }
+    None
 }
 
 fn main() -> eframe::Result<()> {
