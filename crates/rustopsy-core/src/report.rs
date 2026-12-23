@@ -51,6 +51,8 @@ pub struct ReportData<'a> {
     pub behavior: &'a [BehaviorAlert],
     pub connections: &'a [ObservedConnection],
     pub pcap: Option<&'a PcapReport>,
+    pub idr_package: Option<&'a crate::idr::IdrPackage>,
+    pub idr_result: Option<&'a crate::idr::IdrResult>,
 }
 
 /// Outcome of comparing the acquisition hash against a later re-hash.
@@ -261,6 +263,38 @@ td.k{{width:200px;background:#fafafa;font-weight:600}}.mono{{font-family:Consola
         }
     }
 
+    // --- Ransomware family identification (third-party service) ---
+    let has_result = d.idr_result.is_some_and(|r| !r.family.trim().is_empty() || !r.notes.trim().is_empty() || r.opened_at.is_some());
+    if d.idr_package.is_some() || has_result {
+        h.push_str("<h2>9. การระบุตระกูล ransomware</h2>");
+        if let Some(r) = d.idr_result {
+            h.push_str("<table>");
+            row(&mut h, "บริการที่ใช้", &esc_or_dash(&r.service));
+            if let Some(t) = r.opened_at { row(&mut h, "เปิดเว็บเมื่อ", &esc(&fmt_utc(t))); }
+            row(&mut h, "ตระกูล", &if r.family.trim().is_empty() { "<span class=\"muted\">ยังไม่ได้บันทึก</span>".into() } else { format!("<b>{}</b>", esc(r.family.trim())) });
+            row(&mut h, "ถอดรหัสได้หรือไม่", &esc_or_dash(&r.decryptable));
+            if !r.notes.trim().is_empty() { row(&mut h, "หมายเหตุ", &esc(r.notes.trim()).replace('\n', "<br>")); }
+            h.push_str("</table>");
+        }
+        if let Some(p) = d.idr_package {
+            let _ = write!(h, "<p>ไฟล์ที่เตรียมส่งให้บริการภายนอกเมื่อ {} (สำเนา ไฟล์ต้นฉบับไม่ถูกแก้ไข):</p>", esc(&fmt_utc(p.created)));
+            h.push_str("<table><tr><th>ประเภท</th><th>ไฟล์ต้นฉบับ</th><th>ขนาด</th><th>SHA-256</th></tr>");
+            for (label, f) in [("จดหมายเรียกค่าไถ่", &p.note), ("ไฟล์ที่ถูกเข้ารหัส", &p.sample)] {
+                if let Some(f) = f {
+                    let _ = write!(h, "<tr><td>{label}</td><td class=\"mono\">{}</td><td>{}</td><td class=\"mono\">{}</td></tr>", esc(&f.original.display().to_string()), human_size(f.size), esc(&f.sha256));
+                }
+            }
+            h.push_str("</table>");
+            if !p.contacts.is_empty() {
+                h.push_str("<p>ข้อมูลติดต่อคนร้ายที่พบในจดหมาย:</p><table>");
+                for (label, vals) in p.contacts.groups() {
+                    if !vals.is_empty() { row(&mut h, label, &vals.iter().map(|v| mono(v)).collect::<Vec<_>>().join("<br>")); }
+                }
+                h.push_str("</table>");
+            }
+        }
+    }
+
     h.push_str("<p class=\"muted\" style=\"margin-top:32px\">ไฟล์หลักฐานถูกเปิดแบบอ่านอย่างเดียวตลอดการวิเคราะห์ ค่า SHA-256 ของไฟล์รายงานนี้บันทึกไว้ในไฟล์ .sha256 ที่อยู่ข้างกัน</p></body></html>");
     h
 }
@@ -392,7 +426,7 @@ mod tests {
             case: &case, generated: UNIX_EPOCH, evidence_path: Some("C:\\e.dd"), evidence_size: Some(10),
             acquisition_hash: Some(&a), verification_hash: Some(&v), partitions: Some(&parts),
             carved: &carved, carve_range: Some((0, 10)), memory: &mem, memory_scanned: true, incidents: &[],
-            evidence_yara: None, file_scan: None, behavior: &[], connections: &[], pcap: None,
+            evidence_yara: None, file_scan: None, behavior: &[], connections: &[], pcap: None, idr_package: None, idr_result: None,
         };
         assert_eq!(d.integrity(), Integrity::Match);
         let html = render_html(&d);
@@ -411,7 +445,7 @@ mod tests {
             case: &case, generated: UNIX_EPOCH, evidence_path: Some("x"), evidence_size: None,
             acquisition_hash: acq, verification_hash: ver, partitions: None, carved: &[], carve_range: None,
             memory: &[], memory_scanned: false, incidents: &[],
-            evidence_yara: None, file_scan: None, behavior: &[], connections: &[], pcap: None,
+            evidence_yara: None, file_scan: None, behavior: &[], connections: &[], pcap: None, idr_package: None, idr_result: None,
         };
         assert_eq!(base(None, None).integrity(), Integrity::NotHashed);
         assert_eq!(base(Some(&a), None).integrity(), Integrity::NotVerified);

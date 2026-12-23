@@ -1,3 +1,7 @@
+// Release builds are a GUI app: don't open a console window.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod idr;
 mod report;
 mod tabs;
 
@@ -13,7 +17,7 @@ use std::sync::{mpsc, Arc};
 use std::{fs, io, path::{Path, PathBuf}, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 #[derive(PartialEq)]
-enum Tab { Overview, Carving, Memory, Threat, Network, Report, Canary }
+enum Tab { Overview, Carving, Memory, Threat, Identify, Network, Report, Canary }
 
 /// Evidence image kept memory-mapped (read-only) so multi-GB images are not
 /// copied into RAM on every action.
@@ -109,6 +113,7 @@ struct RustopsyApp {
     canary: CanaryUi,
     threat: tabs::ThreatUi,
     network: tabs::NetworkUi,
+    idr: idr::IdrUi,
 }
 
 impl Default for RustopsyApp {
@@ -128,6 +133,7 @@ impl Default for RustopsyApp {
             canary: CanaryUi::default(),
             threat: tabs::ThreatUi::default(),
             network: tabs::NetworkUi::default(),
+            idr: idr::IdrUi::default(),
         }
     }
 }
@@ -261,6 +267,8 @@ impl RustopsyApp {
             behavior: &self.canary.behavior_alerts,
             connections: &self.network.connections,
             pcap: self.network.pcap.as_ref(),
+            idr_package: self.idr.package.as_ref(),
+            idr_result: Some(&self.idr.result),
         };
         let integrity = data.integrity();
         let html = render_html(&data);
@@ -507,6 +515,7 @@ impl eframe::App for RustopsyApp {
             ui.selectable_value(&mut self.tab, Tab::Carving, "กู้ไฟล์ (Carving)");
             ui.selectable_value(&mut self.tab, Tab::Memory, "RAM Forensics");
             ui.selectable_value(&mut self.tab, Tab::Threat, "สแกนภัยคุกคาม (YARA)");
+            ui.selectable_value(&mut self.tab, Tab::Identify, "ระบุตระกูล ransomware");
             ui.selectable_value(&mut self.tab, Tab::Report, "รายงาน");
             ui.separator();
             ui.label("เฝ้าระวังเครื่องนี้");
@@ -551,6 +560,7 @@ impl eframe::App for RustopsyApp {
                 egui::ScrollArea::vertical().show(ui, |ui| { for f in &self.results.findings { ui.monospace(format!("0x{:010X}  [{}/{}]  {}", f.offset, f.rule, f.encoding, f.evidence)); } });
             }
             Tab::Threat => self.threat_ui(ui),
+            Tab::Identify => egui::ScrollArea::vertical().show(ui, |ui| self.idr_ui(ui)).inner,
             Tab::Network => self.network_ui(ui),
             Tab::Report => self.report_ui(ui),
             Tab::Canary => self.canary_ui(ui),
